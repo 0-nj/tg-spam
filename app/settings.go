@@ -209,6 +209,7 @@ func optToSettings(opts options) *config.Settings {
 		FirstMessagesCount:     opts.FirstMessagesCount,
 		Training:               opts.Training,
 		SoftBan:                opts.SoftBan,
+		RestrictKickDays:       opts.RestrictKickDays,
 		Convert:                opts.Convert,
 		MaxBackups:             opts.MaxBackups,
 		Dry:                    opts.Dry,

@@ -66,11 +66,13 @@ type Settings struct {
 	FirstMessagesCount int  `json:"first_messages_count" yaml:"first_messages_count" db:"first_messages_count"`
 
 	// operation mode settings
-	Training   bool   `json:"training" yaml:"training" db:"training_mode"`
-	SoftBan    bool   `json:"soft_ban" yaml:"soft_ban" db:"soft_ban_mode"`
-	Convert    string `json:"convert" yaml:"convert" db:"convert_mode"`
-	MaxBackups int    `json:"max_backups" yaml:"max_backups" db:"max_backups"`
-	Dry        bool   `json:"dry" yaml:"dry" db:"dry_mode"`
+	Training bool   `json:"training" yaml:"training" db:"training_mode"`
+	SoftBan  bool   `json:"soft_ban" yaml:"soft_ban" db:"soft_ban_mode"`
+	Convert  string `json:"convert" yaml:"convert" db:"convert_mode"`
+	// days a member restricted for good stays in the group before removal, 0 is off
+	RestrictKickDays int  `json:"restrict_kick_days" yaml:"restrict_kick_days" db:"restrict_kick_days"`
+	MaxBackups       int  `json:"max_backups" yaml:"max_backups" db:"max_backups"`
+	Dry              bool `json:"dry" yaml:"dry" db:"dry_mode"`
 
 	// transient fields that should never be stored
 	Transient TransientSettings `json:"-" yaml:"-"`
@@ -374,6 +376,9 @@ func (s *Settings) Validate() error {
 		return fmt.Errorf("warn.window (%v) exceeds storage retention (%v); older rows are pruned and would not be counted",
 			s.Warn.Window, storage.WarningsRetention)
 	}
+	if s.RestrictKickDays < 0 || s.RestrictKickDays > 365 {
+		return fmt.Errorf("restrict-kick-days (%d) must be between 0 (off) and 365", s.RestrictKickDays)
+	}
 	if err := s.Captcha.validate(); err != nil {
 		return err
 	}
@@ -499,6 +504,7 @@ var zeroAwarePaths = map[string]bool{
 	"Meta.MentionsLimit":      true, // app/main.go:803 (>= 0); app/config/settings.go IsMetaEnabled (>= 0)
 	"MaxEmoji":                true, // lib/tgspam/detector.go:249 (>= 0): -1 disables, 0 = no emojis allowed
 	"MultiLangWords":          true, // lib/tgspam/detector.go:268 (> 0): 0 disables
+	"RestrictKickDays":        true, // app/events/restrict_kick.go kickRestricted (<= 0): 0 disables
 	"MaxBackups":              true, // app/main.go:546 (> 0): description says "set 0 to disable"
 	"Reactions.MaxReactions":  true, // app/main.go:724 (> 0): 0 disables
 	"Duplicates.Threshold":    true, // app/main.go:717 (> 0): 0 disables

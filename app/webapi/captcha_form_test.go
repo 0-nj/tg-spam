@@ -71,3 +71,13 @@ func TestRestartHandler(t *testing.T) {
 		t.Fatal("restart not called")
 	}
 }
+
+func TestRestrictKickDaysForm(t *testing.T) {
+	for val, want := range map[string]int{"": 7, "0": 0, "14": 14, "30": 30, "x": 7} {
+		s := &config.Settings{RestrictKickDays: 7}
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(url.Values{"restrictKickDays": {val}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		updateSettingsFromForm(s, r)
+		assert.Equal(t, want, s.RestrictKickDays, val)
+	}
+}

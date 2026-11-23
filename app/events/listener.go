@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	tbapi "github.com/OvyFlash/telegram-bot-api"
@@ -72,6 +73,7 @@ type TelegramListener struct {
 	AdmitDocuments          bool          // admit text-less documents for detector checks and locator-backed counters
 	AdmitContacts           bool          // admit text-less shared contacts for detector checks and locator-backed counters
 	Captcha                 CaptchaConfig // question asked to new members of the primary group
+	Restrictions            Restrictions  // storage of members restricted for good, nil disables their removal
 
 	adminHandler    *admin
 	reportsHandler  *userReports
@@ -82,6 +84,8 @@ type TelegramListener struct {
 
 	captchaOnce sync.Once
 	captchaH    *captcha
+
+	restrictKickDays atomic.Int64 // remove members restricted this many days, 0 is off
 
 	msgs struct {
 		once sync.Once
@@ -141,6 +145,10 @@ func (l *TelegramListener) Do(ctx context.Context) error {
 	} else if chatInfo.LinkedChatID != 0 {
 		l.linkedChannelID = chatInfo.LinkedChatID
 		log.Printf("[INFO] linked channel ID: %d", l.linkedChannelID)
+	}
+	if l.Restrictions != nil {
+		l.TbAPI = &restrictRecorder{TbAPI: l.TbAPI, store: l.Restrictions, chatID: l.chatID}
+		go l.runRestrictKick(ctx)
 	}
 	l.captcha().setChat(l.chatID, chatInfo.Title)
 	if l.captcha().config().Ready() {
@@ -290,6 +298,7 @@ func (l *TelegramListener) Do(ctx context.Context) error {
 			}
 
 			if update.ChatMember != nil {
+				l.trackChatMember(ctx, update.ChatMember)
 				l.procChatMember(update.ChatMember)
 				continue
 			}

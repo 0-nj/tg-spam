@@ -242,8 +242,9 @@ type options struct {
 		AuthHash   string `long:"auth-hash" env:"AUTH_HASH" default:"" description:"basic auth password hash"`
 	} `group:"server" namespace:"server" env-namespace:"SERVER"`
 
-	Training bool `long:"training" env:"TRAINING" description:"training mode, passive spam detection only"`
-	SoftBan  bool `long:"soft-ban" env:"SOFT_BAN" description:"soft ban mode, restrict user actions but not ban"`
+	Training         bool `long:"training" env:"TRAINING" description:"training mode, passive spam detection only"`
+	SoftBan          bool `long:"soft-ban" env:"SOFT_BAN" description:"soft ban mode, restrict user actions but not ban"`
+	RestrictKickDays int  `long:"restrict-kick-days" env:"RESTRICT_KICK_DAYS" default:"7" description:"remove members restricted for good after this many days, 0 disables"`
 
 	HistorySize int    `long:"history-size" env:"LAST_MSGS_HISTORY_SIZE" default:"100" description:"history size"`
 	Convert     string `long:"convert" choice:"only" choice:"enabled" choice:"disabled" default:"enabled" description:"convert mode for txt samples and other storage files to DB"`
@@ -493,6 +494,12 @@ func execute(ctx context.Context, settings *config.Settings, reloadNormalize fun
 		}
 	}
 
+	// members restricted for good, removed after some days
+	restrictionsStore, err := storage.NewRestrictions(ctx, dataDB)
+	if err != nil {
+		return fmt.Errorf("can't make restrictions store, %w", err)
+	}
+
 	// activate web server if enabled, server-only mode (no telegram token)
 	if settings.Server.Enabled && (settings.Telegram.Token == "" || settings.Telegram.Group == "") {
 		// server starts in background goroutine without DM users provider
@@ -563,7 +570,9 @@ func execute(ctx context.Context, settings *config.Settings, reloadNormalize fun
 		AdmitDocuments:          settings.Meta.DocumentsOnly,
 		AdmitContacts:           settings.Meta.ContactOnly,
 		Captcha:                 captchaConfig(settings.Captcha),
+		Restrictions:            restrictionsStore,
 	}
+	tgListener.SetRestrictKickDays(settings.RestrictKickDays)
 
 	if settings.Delete.JoinMessages {
 		log.Print("[INFO] delete join messages enabled")
@@ -749,7 +758,12 @@ func activateServer(ctx context.Context, settings *config.Settings, sf *bot.Spam
 		}
 	}
 	if cs, ok := dmUsersProvider.(interface{ SetCaptchaConfig(events.CaptchaConfig) }); ok {
-		cfg.SettingsChanged = func(s config.Settings) { cs.SetCaptchaConfig(captchaConfig(s.Captcha)) }
+		cfg.SettingsChanged = func(s config.Settings) {
+			cs.SetCaptchaConfig(captchaConfig(s.Captcha))
+			if rk, ok := dmUsersProvider.(interface{ SetRestrictKickDays(int) }); ok {
+				rk.SetRestrictKickDays(s.RestrictKickDays)
+			}
+		}
 	}
 	srv := webapi.NewServer(cfg)
 

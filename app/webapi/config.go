@@ -582,6 +582,12 @@ func updateSettingsFromForm(settings *config.Settings, r *http.Request) {
 		}
 	}
 
+	if val := r.FormValue("restrictKickDays"); val != "" {
+		if n, err := strconv.Atoi(val); err == nil {
+			settings.RestrictKickDays = n
+		}
+	}
+
 	updateCaptchaFromForm(settings, r)
 
 	// service-message deletion. These flags are not rendered in the ConfigDB UI
