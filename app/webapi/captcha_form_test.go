@@ -36,11 +36,11 @@ func TestUpdateCaptchaFromForm(t *testing.T) {
 			"captchaForm": {"1"}, "captchaShuffle": {"on"}, "captchaQuestion": {" What? "},
 			"captchaOptions": {"a\r\n\r\n b \nc"}, "captchaAnswer": {"2"}, "captchaTimeout": {"90s"},
 			"captchaFailAction": {"ban"}, "captchaIntro": {"hi {name}"}, "captchaPassMsg": {"ok"},
-			"captchaFailMsg": {"no"}, "captchaNotYours": {"nope"},
+			"captchaWelcomeMsg": {"w1\r\nw2"}, "captchaFailMsg": {"no"}, "captchaNotYours": {"nope"},
 		}))
 		assert.Equal(t, config.CaptchaSettings{Enabled: false, Shuffle: true, Question: "What?",
 			Options: []string{"a", "b", "c"}, Answer: 2, Timeout: 90 * time.Second, FailAction: "ban",
-			Intro: "hi {name}", PassMsg: "ok", FailMsg: "no", NotYours: "nope"}, s.Captcha)
+			Intro: "hi {name}", PassMsg: "ok", WelcomeMsg: "w1\nw2", FailMsg: "no", NotYours: "nope"}, s.Captcha)
 	})
 }
 

@@ -156,6 +156,7 @@ func optToSettings(opts options) *config.Settings {
 			Shuffle:    opts.Captcha.Shuffle,
 			Intro:      opts.Captcha.Intro,
 			PassMsg:    opts.Captcha.PassMsg,
+			WelcomeMsg: opts.Captcha.WelcomeMsg,
 			FailMsg:    opts.Captcha.FailMsg,
 			NotYours:   opts.Captcha.NotYours,
 		},

@@ -998,6 +998,11 @@
                     <label for="captchaNotYours" class="form-label mt-3">Popup for Other Members</label>
                     <input type="text" class="form-control" id="captchaNotYours" name="captchaNotYours" dir="auto" value="{{.Captcha.NotYours}}">
                 </div>
+                <div class="col-12 mb-3">
+                    <label for="captchaWelcomeMsg" class="form-label">Direct Message After a Correct Answer</label>
+                    <textarea class="form-control" id="captchaWelcomeMsg" name="captchaWelcomeMsg" rows="7" dir="auto" maxlength="4096">{{.Captcha.WelcomeMsg}}</textarea>
+                    <div class="form-text">Sent privately, or in the group with a mention when the bot can't write to the member; empty sends nothing.</div>
+                </div>
             </div>
             {{else}}
             <div class="table-responsive">
@@ -1014,6 +1019,7 @@
                         <tr><th>Wrong or No Answer</th><td>{{.Captcha.FailAction}}</td></tr>
                         <tr><th>Mute After Correct Answer</th><td>{{.Captcha.PassMute}}</td></tr>
                         <tr><th>Shuffle Answers</th><td>{{.Captcha.Shuffle}}</td></tr>
+                        <tr><th>Direct Message After Correct Answer</th><td dir="auto" style="white-space: pre-line">{{.Captcha.WelcomeMsg}}</td></tr>
                     </tbody>
                 </table>
             </div>

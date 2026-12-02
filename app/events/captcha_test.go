@@ -330,3 +330,101 @@ func TestListener_ProcChatMember(t *testing.T) {
 	l.procChatMember(upd(testGroupID, tbapi.User{ID: 42}, tbapi.ChatMember{Status: "restricted", IsMember: true}, left))
 	assert.Empty(t, l.captcha().pending, "leaving drops the question")
 }
+
+func TestCaptcha_WelcomeMsg(t *testing.T) {
+	cfg := testCaptchaConfig()
+	cfg.WelcomeMsg = "rules https://t.me/a_b/1"
+
+	for _, tc := range []struct {
+		name               string
+		failEdit, failSend bool
+		wantEdit           bool // delivered by the edit
+		wantGroup          bool
+	}{
+		{name: "put into the question", failSend: true, wantEdit: true},
+		{name: "edit fails, new DM", failEdit: true},
+		{name: "edit and DM fail, group", failEdit: true, failSend: true, wantGroup: true},
+	} {
+		t.Run("join request, "+tc.name, func(t *testing.T) {
+			api := captchaAPI()
+			c := newTestCaptcha(api, cfg)
+			base := api.SendFunc
+			approved := -1
+			api.SendFunc = func(m tbapi.Chattable) (tbapi.Message, error) {
+				switch msg := m.(type) {
+				case tbapi.EditMessageTextConfig:
+					if tc.failEdit {
+						return tbapi.Message{}, errors.New("edit refused")
+					}
+					approved = len(requestsOf[tbapi.ApproveChatJoinRequestConfig](api))
+				case tbapi.MessageConfig:
+					if tc.failSend && msg.ChatID == 77 && msg.Text == cfg.WelcomeMsg {
+						return tbapi.Message{}, errors.New("Forbidden: bot can't initiate conversation with a user")
+					}
+					if strings.Contains(msg.Text, cfg.WelcomeMsg) {
+						approved = len(requestsOf[tbapi.ApproveChatJoinRequestConfig](api))
+					}
+				}
+				return base(m)
+			}
+			c.OnJoinRequest(&tbapi.ChatJoinRequest{Chat: tbapi.Chat{ID: testGroupID}, From: tbapi.User{ID: 42}, UserChatID: 77})
+			require.NoError(t, c.OnCallback(&tbapi.CallbackQuery{From: &tbapi.User{ID: 42}, Data: buttonData(t, api, "4")}))
+			calls := api.SendCalls()
+			last := calls[len(calls)-1].C
+			if tc.wantEdit {
+				edit, ok := last.(tbapi.EditMessageTextConfig)
+				require.True(t, ok)
+				assert.Equal(t, int64(77), edit.ChatID)
+				assert.Equal(t, cfg.PassMsg+"\n\n"+cfg.WelcomeMsg, edit.Text)
+				assert.Empty(t, edit.ParseMode)
+				assert.True(t, edit.LinkPreviewOptions.IsDisabled)
+				assert.Equal(t, 0, approved)
+			} else {
+				msg, ok := last.(tbapi.MessageConfig)
+				require.True(t, ok)
+				assert.Contains(t, msg.Text, cfg.WelcomeMsg)
+				assert.True(t, msg.LinkPreviewOptions.IsDisabled)
+				if tc.wantGroup {
+					assert.Equal(t, testGroupID, msg.ChatID)
+					assert.Equal(t, 1, approved, "group post goes after the approval")
+				} else {
+					assert.Equal(t, int64(77), msg.ChatID)
+					assert.Equal(t, 0, approved)
+				}
+			}
+			assert.Len(t, requestsOf[tbapi.ApproveChatJoinRequestConfig](api), 1)
+		})
+	}
+
+	t.Run("DM fails, sent in the group with a mention", func(t *testing.T) {
+		api := captchaAPI(42)
+		c := newTestCaptcha(api, cfg)
+		c.OnNewMember(&tbapi.User{ID: 42, FirstName: "A<b"})
+		require.NoError(t, c.OnCallback(&tbapi.CallbackQuery{From: &tbapi.User{ID: 42}, Data: buttonData(t, api, "4")}))
+		calls := api.SendCalls()
+		msg := calls[len(calls)-1].C.(tbapi.MessageConfig)
+		assert.Equal(t, testGroupID, msg.ChatID)
+		assert.Equal(t, tbapi.ModeHTML, msg.ParseMode)
+		assert.Equal(t, `<a href="tg://user?id=42">A&lt;b</a>`+"\n\n"+cfg.WelcomeMsg, msg.Text)
+		mutes := requestsOf[tbapi.RestrictChatMemberConfig](api)
+		assert.True(t, mutes[len(mutes)-1].Permissions.CanSendMessages)
+	})
+
+	t.Run("wrong answer gets nothing", func(t *testing.T) {
+		api := captchaAPI()
+		c := newTestCaptcha(api, cfg)
+		c.OnNewMember(&tbapi.User{ID: 42})
+		require.NoError(t, c.OnCallback(&tbapi.CallbackQuery{From: &tbapi.User{ID: 42}, Data: buttonData(t, api, "3")}))
+		for _, call := range api.SendCalls() {
+			if m, ok := call.C.(tbapi.MessageConfig); ok {
+				assert.NotEqual(t, cfg.WelcomeMsg, m.Text)
+			}
+		}
+	})
+}
+
+func TestEscapeKeepLinks(t *testing.T) {
+	assert.Equal(t, "a\\_b [read rules](https://t.me/x_y/1) c\\*", escapeKeepLinks("a_b [read rules](https://t.me/x_y/1) c*"))
+	assert.Equal(t, "\\[x](tg://user?id=1)", escapeKeepLinks("[x](tg://user?id=1)"))
+	assert.Equal(t, "plain", escapeKeepLinks("plain"))
+}

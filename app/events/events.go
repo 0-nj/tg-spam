@@ -66,6 +66,23 @@ func escapeMarkDownV1Text(text string) string {
 	return text
 }
 
+// markdownLink matches an inline [label](http url) link
+var markdownLink = regexp.MustCompile("\\[[^\\[\\]_*`\\n]+\\]\\(https?://[^\\s()]+\\)")
+
+// escapeKeepLinks escapes markdown like escapeMarkDownV1Text but leaves inline [label](http url) links working.
+// only for text set by the admin, never for user-supplied text.
+func escapeKeepLinks(text string) string {
+	var res strings.Builder
+	last := 0
+	for _, loc := range markdownLink.FindAllStringIndex(text, -1) {
+		res.WriteString(escapeMarkDownV1Text(text[last:loc[0]]))
+		res.WriteString(text[loc[0]:loc[1]])
+		last = loc[1]
+	}
+	res.WriteString(escapeMarkDownV1Text(text[last:]))
+	return res.String()
+}
+
 // botTokenRe matches a Telegram bot token. the Bot API client puts the token in its request URLs, so
 // a network error from it carries the token
 var botTokenRe = regexp.MustCompile(`\d{5,}:[A-Za-z0-9_-]{30,}`)

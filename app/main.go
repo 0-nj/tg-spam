@@ -203,6 +203,7 @@ type options struct {
 		Shuffle    bool          `long:"shuffle" env:"SHUFFLE" description:"show the answers in random order"`
 		Intro      string        `long:"intro" env:"INTRO" default:"Welcome {name}! Answer within {seconds} seconds to write in {group}." description:"text above the question, supports {name}, {group}, {seconds}, {minutes}"`
 		PassMsg    string        `long:"pass-msg" env:"PASS_MSG" default:"Correct, welcome!" description:"text after a correct answer"`
+		WelcomeMsg string        `long:"welcome-msg" env:"WELCOME_MSG" description:"message sent in DM after a correct answer, in the group if DM fails, empty disables"`
 		FailMsg    string        `long:"fail-msg" env:"FAIL_MSG" default:"Wrong answer." description:"text after a wrong answer or timeout"`
 		NotYours   string        `long:"not-yours" env:"NOT_YOURS" default:"This question is for the new member only." description:"popup when someone else presses a captcha button"`
 	} `group:"captcha" namespace:"captcha" env-namespace:"CAPTCHA"`
@@ -1513,7 +1514,7 @@ func setupLog(dbg bool, secrets ...string) {
 func captchaConfig(c config.CaptchaSettings) events.CaptchaConfig {
 	return events.CaptchaConfig{Enabled: c.Enabled, Question: c.Question, Options: c.Options, Answer: c.Answer,
 		Timeout: c.Timeout, FailAction: c.FailAction, PassMute: c.PassMute, Shuffle: c.Shuffle, Intro: c.Intro, PassMsg: c.PassMsg,
-		FailMsg: c.FailMsg, NotYours: c.NotYours, Extra: captchaExtra(c.Extra)}
+		WelcomeMsg: c.WelcomeMsg, FailMsg: c.FailMsg, NotYours: c.NotYours, Extra: captchaExtra(c.Extra)}
 }
 
 func captchaExtra(qs []config.CaptchaQuestion) []events.CaptchaQuestion {

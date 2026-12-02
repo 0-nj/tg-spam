@@ -767,6 +767,7 @@ func updateCaptchaFromForm(settings *config.Settings, r *http.Request) {
 	}
 	settings.Captcha.Intro = strings.TrimSpace(r.FormValue("captchaIntro"))
 	settings.Captcha.PassMsg = strings.TrimSpace(r.FormValue("captchaPassMsg"))
+	settings.Captcha.WelcomeMsg = strings.TrimSpace(strings.ReplaceAll(r.FormValue("captchaWelcomeMsg"), "\r\n", "\n"))
 	settings.Captcha.FailMsg = strings.TrimSpace(r.FormValue("captchaFailMsg"))
 	settings.Captcha.NotYours = strings.TrimSpace(r.FormValue("captchaNotYours"))
 }

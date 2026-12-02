@@ -39,6 +39,7 @@ type CaptchaConfig struct {
 	Shuffle    bool              // show the options in random order
 	Intro      string            // text above the question, supports {name}, {group}, {seconds} and {minutes}
 	PassMsg    string            // text shown after a correct answer
+	WelcomeMsg string            // put into the DM question after a correct answer, or sent in DM, or in the group if DM fails
 	FailMsg    string            // text shown after a wrong answer or timeout
 	NotYours   string            // popup for members pressing a button of someone else's question
 }
@@ -85,6 +86,7 @@ type captchaChallenge struct {
 	failAction  string
 	failMsg     string
 	passMsg     string
+	welcomeMsg  string
 	passMute    time.Duration
 	timer       *time.Timer
 }
@@ -302,7 +304,13 @@ func (c *captcha) onTimeout(userID, seq int64) {
 
 func (c *captcha) pass(ch *captchaChallenge) {
 	log.Printf("[INFO] captcha: %s (%d) answered correctly", ch.name, ch.userID)
-	c.finishMsg(ch, ch.passMsg)
+	if !c.editWelcome(ch) {
+		c.finishMsg(ch, ch.passMsg)
+		// telegram lets the bot write to someone with a join request only until it is processed, so this goes before approve
+		if !c.sendWelcome(ch) {
+			defer c.sendWelcomeGroup(ch) // after the approval or mute change, so the mentioned member is in the group
+		}
+	}
 	if ch.joinRequest {
 		c.mu.Lock()
 		c.passed[ch.userID] = time.Now()
@@ -315,6 +323,68 @@ func (c *captcha) pass(ch *captchaChallenge) {
 		return
 	}
 	c.unrestrict(ch.userID)
+}
+
+// editWelcome replaces the DM question with the pass and welcome texts and tells if it did. Telegram can refuse
+// a second DM to someone who never started the bot, while the question already sent to them can still be edited
+func (c *captcha) editWelcome(ch *captchaChallenge) bool {
+	if !ch.viaDM || ch.msgID == 0 || strings.TrimSpace(ch.welcomeMsg) == "" {
+		return false
+	}
+	text := ch.welcomeMsg
+	if strings.TrimSpace(ch.passMsg) != "" {
+		text = ch.passMsg + "\n\n" + ch.welcomeMsg
+	}
+	edit := tbapi.NewEditMessageText(ch.msgChatID, ch.msgID, text)
+	edit.LinkPreviewOptions = tbapi.LinkPreviewOptions{IsDisabled: true}
+	if _, err := c.tbAPI.Send(edit); err != nil {
+		log.Printf("[WARN] captcha: can't put the welcome message for %s (%d) into the DM question: %v", ch.name, ch.userID, err)
+		return false
+	}
+	log.Printf("[INFO] captcha: welcome message for %s (%d) put into the DM question", ch.name, ch.userID)
+	return true
+}
+
+// sendWelcome sends the welcome text in DM as plain text and tells if it was delivered; nothing to send counts as delivered
+func (c *captcha) sendWelcome(ch *captchaChallenge) bool {
+	if strings.TrimSpace(ch.welcomeMsg) == "" {
+		return true
+	}
+	chatID := ch.userID
+	if ch.viaDM {
+		chatID = ch.msgChatID
+	}
+	msg := tbapi.NewMessage(chatID, ch.welcomeMsg)
+	msg.LinkPreviewOptions = tbapi.LinkPreviewOptions{IsDisabled: true}
+	if _, err := c.tbAPI.Send(msg); err != nil {
+		log.Printf("[INFO] captcha: no welcome DM to %s (%d), sending it in the group: %v", ch.name, ch.userID, err)
+		return false
+	}
+	log.Printf("[INFO] captcha: welcome message sent to %s (%d) in DM", ch.name, ch.userID)
+	return true
+}
+
+// sendWelcomeGroup posts the welcome text in the group with a mention of the member
+func (c *captcha) sendWelcomeGroup(ch *captchaChallenge) {
+	if c.dry {
+		return
+	}
+	c.mu.Lock()
+	chatID := c.chatID
+	c.mu.Unlock()
+	msg := tbapi.NewMessage(chatID, captchaMention(ch)+"\n\n"+html.EscapeString(ch.welcomeMsg))
+	msg.ParseMode = tbapi.ModeHTML
+	msg.LinkPreviewOptions = tbapi.LinkPreviewOptions{IsDisabled: true}
+	if _, err := c.tbAPI.Send(msg); err != nil {
+		log.Printf("[WARN] captcha: can't send the welcome message for %s (%d) in the group: %v", ch.name, ch.userID, err)
+		return
+	}
+	log.Printf("[INFO] captcha: welcome message for %s (%d) sent in the group", ch.name, ch.userID)
+}
+
+// captchaMention returns an html link mentioning the member
+func captchaMention(ch *captchaChallenge) string {
+	return fmt.Sprintf(`<a href="tg://user?id=%d">%s</a>`, ch.userID, html.EscapeString(ch.name))
 }
 
 // mutePassed keeps a member who answered correctly muted for d; Telegram lifts the mute by itself
@@ -369,7 +439,7 @@ func (c *captcha) finishMsg(ch *captchaChallenge, text string) {
 	}
 	edit := tbapi.NewEditMessageText(ch.msgChatID, ch.msgID, text)
 	if _, err := c.tbAPI.Send(edit); err != nil {
-		log.Printf("[DEBUG] captcha: can't edit DM question %d: %v", ch.msgID, err)
+		log.Printf("[WARN] captcha: can't edit DM question %d: %v", ch.msgID, err)
 		c.deleteMsg(ch)
 	}
 }
@@ -396,7 +466,8 @@ func (c *captcha) newChallenge(cfg CaptchaConfig, u *tbapi.User) *captchaChallen
 	qs := cfg.Questions()
 	q := qs[rand.IntN(len(qs))] // a different question for each member makes answers learned by bots useless
 	return &captchaChallenge{userID: u.ID, name: name, seq: seq, correct: q.Answer - 1, question: q.Question, options: q.Options,
-		failAction: cfg.FailAction, failMsg: cfg.FailMsg, passMsg: cfg.PassMsg, passMute: cfg.PassMute}
+		failAction: cfg.FailAction, failMsg: cfg.FailMsg, passMsg: cfg.PassMsg, welcomeMsg: cfg.WelcomeMsg,
+		passMute: cfg.PassMute}
 }
 
 func (c *captcha) track(ch *captchaChallenge, timeout time.Duration) {
@@ -413,7 +484,7 @@ func (c *captcha) sendQuestion(cfg CaptchaConfig, ch *captchaChallenge, chatID i
 	title := c.chatTitle
 	c.mu.Unlock()
 
-	mention := fmt.Sprintf(`<a href="tg://user?id=%d">%s</a>`, ch.userID, html.EscapeString(ch.name))
+	mention := captchaMention(ch)
 	secs := int(cfg.Timeout.Round(time.Second).Seconds())
 	repl := strings.NewReplacer("{name}", mention, "{group}", html.EscapeString(title),
 		"{seconds}", strconv.Itoa(secs), "{minutes}", strconv.Itoa((secs+59)/60))

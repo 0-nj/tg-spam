@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/umputun/tg-spam/app/storage"
 	"github.com/umputun/tg-spam/lib/tgspam"
@@ -230,6 +231,7 @@ type CaptchaSettings struct {
 	Shuffle    bool          `json:"shuffle" yaml:"shuffle" db:"captcha_shuffle"`
 	Intro      string        `json:"intro" yaml:"intro" db:"captcha_intro"`
 	PassMsg    string        `json:"pass_msg" yaml:"pass_msg" db:"captcha_pass_msg"`
+	WelcomeMsg string        `json:"welcome_msg" yaml:"welcome_msg" db:"captcha_welcome_msg"`
 	FailMsg    string        `json:"fail_msg" yaml:"fail_msg" db:"captcha_fail_msg"`
 	NotYours   string        `json:"not_yours" yaml:"not_yours" db:"captcha_not_yours"`
 	// Extra holds more questions; every new member gets one of all the questions at random
@@ -619,6 +621,9 @@ func (c CaptchaSettings) validate() error {
 	}
 	if c.PassMute != 0 && (c.PassMute < time.Minute || c.PassMute > 24*time.Hour) {
 		return fmt.Errorf("captcha.pass-mute (%v) must be 0 or between 1m and 24h", c.PassMute)
+	}
+	if n := len(utf16.Encode([]rune(c.WelcomeMsg))); n > 4096 {
+		return fmt.Errorf("captcha.welcome-msg is too long (%d), telegram allows up to 4096 characters", n)
 	}
 	switch c.FailAction {
 	case "kick", "ban", "mute":

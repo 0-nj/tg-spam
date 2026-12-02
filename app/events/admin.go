@@ -410,8 +410,8 @@ func (a *admin) DirectWarnReport(update tbapi.Update) error {
 	if sc := update.Message.SenderChat; sc != nil && sc.ID != 0 {
 		warnFrom = a.channelDisplayName(sc)
 	}
-	warnMsg := fmt.Sprintf("warning from %s\n\n%s %s", warnFrom, warnTargetName, a.warnMsg)
-	if err := send(tbapi.NewMessage(a.primChatID, escapeMarkDownV1Text(warnMsg)), a.tbAPI); err != nil {
+	warnMsg := escapeMarkDownV1Text(fmt.Sprintf("warning from %s\n\n%s ", warnFrom, warnTargetName)) + escapeKeepLinks(a.warnMsg)
+	if err := send(tbapi.NewMessage(a.primChatID, warnMsg), a.tbAPI); err != nil {
 		errs = multierror.Append(errs, fmt.Errorf("failed to send warning to main chat: %w", err))
 	}
 
