@@ -490,8 +490,8 @@ The feature is disabled by default. To enable it, set `--warn.threshold` / `$WAR
 
 1. Each `/warn` issued by an admin is recorded in the `warnings` table together with the user/channel id and timestamp
 2. After recording the warning, the bot counts how many warnings the same user has received within the configured window
-3. If the count reaches `--warn.threshold=` (i.e. `count >= threshold`), the bot bans the user immediately, respecting `--training`, `--dry`, and `--soft-ban` modes
-4. A notification is posted to the admin chat in the form `**warn auto-banned** @user (12345) after N warns within <window>`. The verb adapts to the active mode: `auto-would have banned` in dry mode, `auto-would have banned (training)` in training mode, and `auto-restricted` for users in soft-ban mode (channels still fall through to `auto-banned` because Telegram has no restrict variant for channel senders).
+3. If the count reaches `--warn.threshold=` (i.e. `count >= threshold`), the bot bans the user immediately, respecting `--training` and `--dry` modes. `--soft-ban` does not apply here: the user is always banned, not restricted
+4. A notification is posted to the admin chat in the form `**warn auto-banned** @user (12345) after N warns within <window>`. The verb adapts to the active mode: `auto-would have banned` in dry mode, `auto-would have banned (training)` in training mode.
 
 Example: `--warn.threshold=3 --warn.window=168h` bans a user once they accumulate three warnings within a week (the third warn triggers the ban).
 

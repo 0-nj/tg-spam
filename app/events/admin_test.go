@@ -1110,7 +1110,7 @@ func TestAdmin_DirectWarnReport_AutoBan(t *testing.T) {
 		assert.Contains(t, adminMsgs[0].Text, "training")
 	})
 
-	t.Run("soft-ban mode restricts user instead of banning", func(t *testing.T) {
+	t.Run("soft-ban mode still bans for good after warns", func(t *testing.T) {
 		mockAPI, warningsMock, adm := setupTest()
 		adm.softBan = true
 		warningsMock.CountWithinFunc = func(ctx context.Context, userID int64, window time.Duration) (int, error) {
@@ -1120,15 +1120,14 @@ func TestAdmin_DirectWarnReport_AutoBan(t *testing.T) {
 		err := adm.DirectWarnReport(createReplyUpdate("user", 222))
 		require.NoError(t, err)
 
-		// soft-ban uses RestrictChatMemberConfig, not BanChatMemberConfig
-		assert.Equal(t, 0, countMemberBans(mockAPI))
+		assert.Equal(t, 1, countMemberBans(mockAPI))
 		restrictCalls := 0
 		for _, c := range mockAPI.RequestCalls() {
 			if _, ok := c.C.(tbapi.RestrictChatMemberConfig); ok {
 				restrictCalls++
 			}
 		}
-		assert.Equal(t, 1, restrictCalls, "soft-ban must restrict, not hard-ban")
+		assert.Equal(t, 0, restrictCalls, "warn auto-ban must hard-ban even in soft-ban mode")
 
 		var adminMsgs []tbapi.MessageConfig
 		for _, c := range mockAPI.SendCalls() {
@@ -1137,7 +1136,7 @@ func TestAdmin_DirectWarnReport_AutoBan(t *testing.T) {
 			}
 		}
 		require.Len(t, adminMsgs, 1)
-		assert.Contains(t, adminMsgs[0].Text, "restricted")
+		assert.Contains(t, adminMsgs[0].Text, "warn auto-banned")
 	})
 
 	t.Run("Warnings.Add error keeps warn flow intact, skips count/ban", func(t *testing.T) {

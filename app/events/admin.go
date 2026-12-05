@@ -489,8 +489,9 @@ func (a *admin) trackWarnAndMaybeBan(origMsg *tbapi.Message) error {
 }
 
 // executeWarnBan bans a user or channel after the warn-threshold is reached within warnWindow.
-// it respects dry, training, and softBan modes, and posts an admin-chat notification.
-// it does not update spam samples - a warn is not necessarily spam content.
+// it respects dry and training modes and always bans for good, even in softBan mode,
+// and posts an admin-chat notification. it does not update spam samples - a warn is not
+// necessarily spam content.
 func (a *admin) executeWarnBan(target warnTarget, count int) error {
 	log.Printf("[INFO] warn auto-ban triggered for %q (%d): %d warns within %v",
 		target.userName, target.userID, count, a.warnWindow)
@@ -504,7 +505,6 @@ func (a *admin) executeWarnBan(target warnTarget, count int) error {
 		dry:       a.dry,
 		training:  a.trainingMode,
 		userName:  target.userName,
-		restrict:  a.softBan,
 	}
 	if err := banUserOrChannel(banReq); err != nil {
 		return fmt.Errorf("failed to auto-ban %q (%d) after %d warns: %w",
@@ -521,8 +521,6 @@ func (a *admin) executeWarnBan(target warnTarget, count int) error {
 		action = "would have banned"
 	case a.trainingMode:
 		action = "would have banned (training)"
-	case a.softBan && target.channelID == 0:
-		action = "restricted"
 	}
 
 	displayName := target.userName
