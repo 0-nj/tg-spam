@@ -403,6 +403,7 @@ func TestSpamFilter_OnMessage(t *testing.T) {
 					Text: "Мефедрон VHQ Кристалл 1г",
 					From: User{ID: 999, Username: "spammer_channel"},
 				},
+				WithExternalReply: true,
 			},
 			wantResponse: Response{
 				Text:          `detected: "user1" (1)`,
@@ -416,6 +417,7 @@ func TestSpamFilter_OnMessage(t *testing.T) {
 				Msg:      "Есть в наличии\nМефедрон VHQ Кристалл 1г",
 				UserID:   "1",
 				UserName: "user1",
+				Meta:     spamcheck.MetaData{HasExternalReply: true},
 			},
 		},
 		{
@@ -448,7 +450,7 @@ func TestSpamFilter_OnMessage(t *testing.T) {
 			},
 		},
 		{
-			name: "empty main text with spam in reply-to",
+			name: "in-chat reply-to text is not added to the check",
 			message: Message{
 				Text: "",
 				From: User{ID: 1, Username: "user1"},
@@ -471,7 +473,28 @@ func TestSpamFilter_OnMessage(t *testing.T) {
 				CheckResults:  []spamcheck.Response{{Name: "test", Spam: true, Details: "spam"}},
 			},
 			wantRequest: spamcheck.Request{
-				Msg:      "\nspam in quoted message",
+				Msg:      "",
+				UserID:   "1",
+				UserName: "user1",
+			},
+		},
+		{
+			name: "in-chat quote of a stop word is not added to the reply",
+			message: Message{
+				Text:  "يعطيك العافيه 🤝",
+				From:  User{ID: 1, Username: "user1"},
+				Quote: "https://github.com/someone-crypto/app/releases/tag/4",
+			},
+			wantResponse: Response{
+				Text:          `detected: "user1" (1)`,
+				Send:          true,
+				BanInterval:   PermanentBanDuration,
+				DeleteReplyTo: true,
+				User:          User{ID: 1, Username: "user1"},
+				CheckResults:  []spamcheck.Response{{Name: "test", Spam: true, Details: "spam"}},
+			},
+			wantRequest: spamcheck.Request{
+				Msg:      "يعطيك العافيه 🤝",
 				UserID:   "1",
 				UserName: "user1",
 			},
@@ -479,9 +502,10 @@ func TestSpamFilter_OnMessage(t *testing.T) {
 		{
 			name: "spam in Quote field (telegram TextQuote)",
 			message: Message{
-				Text:  "Мяу в наличии!",
-				From:  User{ID: 1, Username: "user1"},
-				Quote: "Мефедрон VHQ Кристалл 1г",
+				Text:              "Мяу в наличии!",
+				From:              User{ID: 1, Username: "user1"},
+				Quote:             "Мефедрон VHQ Кристалл 1г",
+				WithExternalReply: true,
 			},
 			wantResponse: Response{
 				Text:          `detected: "user1" (1)`,
@@ -495,6 +519,7 @@ func TestSpamFilter_OnMessage(t *testing.T) {
 				Msg:      "Мяу в наличии!\nМефедрон VHQ Кристалл 1г",
 				UserID:   "1",
 				UserName: "user1",
+				Meta:     spamcheck.MetaData{HasExternalReply: true},
 			},
 		},
 		{
@@ -538,9 +563,10 @@ func TestSpamFilter_OnMessage(t *testing.T) {
 		{
 			name: "both Quote and ReplyTo.Text present - Quote takes precedence",
 			message: Message{
-				Text:  "check this",
-				From:  User{ID: 1, Username: "user1"},
-				Quote: "spam quote text",
+				Text:              "check this",
+				From:              User{ID: 1, Username: "user1"},
+				Quote:             "spam quote text",
+				WithExternalReply: true,
 				ReplyTo: struct {
 					From       User
 					Text       string `json:",omitempty"`
@@ -562,6 +588,7 @@ func TestSpamFilter_OnMessage(t *testing.T) {
 				Msg:      "check this\nspam quote text",
 				UserID:   "1",
 				UserName: "user1",
+				Meta:     spamcheck.MetaData{HasExternalReply: true},
 			},
 		},
 	}

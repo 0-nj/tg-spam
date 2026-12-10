@@ -81,12 +81,16 @@ func (s *SpamFilter) OnMessage(msg Message, checkOnly bool) (response Response) 
 	}
 	displayUsername := DisplayName(msg)
 
-	// include quoted/reply-to text in spam check - spammers use quotes from external channels to spread spam
+	// include quoted/reply-to text in spam check - spammers use quotes from external channels to spread spam.
+	// only for replies to another chat: a message in this chat was already checked when it was posted, and
+	// adding it would punish a member for words in the message they replied to (e.g. an admin's link).
 	// quote (TextQuote) takes precedence over ReplyTo.Text as it contains the actual quoted portion.
 	// the appended quote is also kept in quoteText so hard policy checks can drop it via Request.AuthoredText
 	msgText := msg.Text
 	quoteText := ""
 	switch {
+	case !msg.WithExternalReply:
+		// in-chat reply or no reply: check the member's own text only
 	case msg.Quote != "":
 		quoteText = msg.Quote
 		msgText = msg.Text + "\n" + msg.Quote
